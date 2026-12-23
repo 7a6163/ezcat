@@ -1,0 +1,12 @@
+# Mutation testing: bundle exec mutant run
+# Free for this public MIT repo under the opensource usage terms.
+usage: opensource
+integration:
+  name: rspec
+includes:
+  - lib
+requires:
+  - ezcat
+matcher:
+  subjects:
+    - Ezcat*
