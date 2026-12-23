@@ -1,48 +1,50 @@
 # ezcat
 
-黑貓宅急便（統一速達）契約客戶「印單 API 平台」的 Ruby client，依規格書 v2.1.2 實作全部 12 支服務，執行時不依賴其他 gem。
+English | [繁體中文](README.zh-TW.md)
 
-> 非官方專案，與統一速達股份有限公司無關，也不是用來操作統一速達的 ezcat 印單軟體。
+Ruby client for the waybill API (印單 API 平台) that T-Cat (黑貓宅急便, run by 統一速達) offers its contract customers. It covers all 12 services in spec v2.1.2 and has no runtime dependencies.
 
-## 安裝
+> Unofficial. Not affiliated with President Transnet Corp. (統一速達), and not a tool for driving its ezcat desktop software.
+
+## Installation
 
 ```ruby
-gem "ezcat", github: "7a6163/ezcat" # 尚未發佈到 RubyGems
+gem "ezcat", github: "7a6163/ezcat" # not on RubyGems yet
 ```
 
-需要 Ruby 3.3 以上，以及契客代號和授權碼（在[契約客戶專區](https://www.takkyubin.com.tw/YMTContract/aspx/Login.aspx)的登入頁點「取得印單 API 授權碼」）。
+You need Ruby 3.3 or later, a customer ID (契客代號) and a token (授權碼). To get the token, follow the 「取得印單 API 授權碼」 link on the [contract customer login page](https://www.takkyubin.com.tw/YMTContract/aspx/Login.aspx).
 
-## 設定
+## Configuration
 
 ```ruby
 Ezcat.configure do |c|
   c.customer_id    = "1234567801"
   c.customer_token = ENV["EZCAT_CUSTOMER_TOKEN"]
-  c.environment    = :sandbox # 或 :production，沒有預設值，漏設會拋 ConfigurationError
+  c.environment    = :sandbox # or :production; there is no default, and leaving it out raises ConfigurationError
 end
 
 client = Ezcat::Client.new
-other  = Ezcat::Client.new(customer_id: "...", customer_token: "...") # 多組契客代號時個別覆寫
+other  = Ezcat::Client.new(customer_id: "...", customer_token: "...") # override per client for several accounts
 ```
 
-逾時預設 120 秒（規格要求的下限），可用 `c.timeout` 調整。要改用正式環境-2，設定 `c.base_url = "https://api.suda.net.tw:9443/api/Egs"`。
+The timeout defaults to 120 seconds, the minimum the spec asks for. Change it with `c.timeout`. To use the second production host, set `c.base_url = "https://api.suda.net.tw:9443/api/Egs"`.
 
-## 使用
+## Usage
 
-參數和回傳值都是 symbol 鍵的 Hash，欄位名是規格書名稱的 snake_case（`OBTNumber` → `obt_number`）。回傳值一律附上 `srv_tran_id`（向黑貓查問題時使用）和 `message`。
+Arguments and results are hashes with symbol keys. Field names are the spec's names in snake_case (`OBTNumber` becomes `obt_number`). Every result includes `message` and `srv_tran_id`, the transaction number to quote when you contact T-Cat.
 
-### 查郵號
+### Look up post numbers
 
 ```ruby
 client.post_numbers(["台北市重陽路 200 號"])[:addresses]
 # => [{ search: "台北市重陽路 200 號", post_number: "12334L", status: :ok }]
 ```
 
-`status` 是 `:ok`、`:undeliverable`（不可配送）或 `:not_found`（查無郵號），只有 `:ok` 才有 `post_number`，可以直接填進 `sender_zip_code`。醫藥郵號用 `medical_post_numbers`。
+`status` is `:ok`, `:undeliverable` or `:not_found`. Only `:ok` comes with a `post_number`, which you can use as `sender_zip_code` as is. For medical deliveries, use `medical_post_numbers`.
 
-### 開立託運單
+### Create waybills
 
-**呼叫後託運單就成立了，而且規格沒有提供註銷的 API。**
+**This call creates real waybills, and the spec has no service for cancelling them.**
 
 ```ruby
 result = client.create_home_waybills([{
@@ -55,87 +57,89 @@ result = client.create_home_waybills([{
 }], layout: :a4_2up)
 
 result[:orders] # => [{ obt_number: "905071144220", order_id: "SN202412020001" }]
-File.binwrite("waybills.pdf", client.download_waybills(result[:file_no])) # 24 小時內有效
+File.binwrite("waybills.pdf", client.download_waybills(result[:file_no])) # available for 24 hours
 ```
 
-一次最多 100 筆。補印其中幾張用 `download_waybills(file_no, obt_numbers: [...])`。
+One call takes up to 100 orders. To reprint some of them, use `download_waybills(file_no, obt_numbers: [...])`.
 
-| 方法 | 用途 | `layout` |
+| Method | Creates | `layout` |
 |---|---|---|
-| `create_home_waybills` | 宅配 | `:a4_2up`、`:a4_3up`、`:thermal` |
-| `create_picking_waybills` | 宅配附撿貨明細，每筆要有 `detail: { body: [...] }` | `:a4_2up`、`:a4_3up` |
-| `create_store_waybills` | 快速到店 | `:a4_3up`、`:thermal` |
+| `create_home_waybills` | Home delivery (宅配) | `:a4_2up`, `:a4_3up`, `:thermal` |
+| `create_picking_waybills` | Home delivery with an item list (撿貨明細); each order needs `detail: { body: [...] }` | `:a4_2up`, `:a4_3up` |
+| `create_store_waybills` | Convenience store pickup (快速到店) | `:a4_3up`, `:thermal` |
 
-沒給的開關（到付、代收、刷卡、報值等）視為否，金額為 0，電話和備註為空白。日期、溫層、尺寸一定要自己給。欄位名稱打錯（例如 `is_freigth:`）或使用字串鍵時，會在送出前拋 `ArgumentError`。
+On picking waybills, `order_id` goes on each item in `detail[:body]`, not on the waybill.
 
-| 欄位 | 可用值（也接受規格的原始代碼字串） |
+Flags you leave out (freight collect, cash on delivery, card payment, declared value and so on) are sent as no, amounts as 0, and phone numbers and memo as blank. You always have to give the dates, thermosphere and size. A misspelled field such as `is_freigth:`, or a string key, raises `ArgumentError` before anything is sent.
+
+| Field | Values (raw code strings from the spec also work) |
 |---|---|
-| `thermosphere` | `:ambient`、`:refrigerated`、`:frozen` |
-| `spec` | `60`、`90`、`120`、`150` |
-| `delivery_time` | `:morning`（13 時前）、`:afternoon`（14–18 時）、`:any` |
-| `receipt_location` | `:home`、`:depot` |
-| `is_*` | `true`、`false` |
+| `thermosphere` | `:ambient`, `:refrigerated`, `:frozen` |
+| `spec` (size in cm) | `60`, `90`, `120`, `150` |
+| `delivery_time` | `:morning` (before 13:00), `:afternoon` (14:00–18:00), `:any` |
+| `receipt_location` | `:home`, `:depot` |
+| `is_*` | `true`, `false` |
 | `*_date` | `Date` |
 
-### 呼叫黑貓
+### Request a pickup
 
 ```ruby
 client.request_pickup(contact_name: "王小明", contact_mobile: "0987654321", contact_address: "台北市市府路 1 號",
                       normal_quantity: 1, cold_quantity: 0, freeze_quantity: 0)[:message]
 ```
 
-每個收貨點一天只能呼叫一次。
+Each pickup address gets one call a day.
 
-### 逆物流
+### Returns
 
 ```ruby
 obt_number = client.create_return({ ... })[:order][:obt_number]
 
-order = client.find_return(obt_number)[:order] # order[:status] 為 "99" 時已送出集貨，不能再改
+order = client.find_return(obt_number)[:order] # once order[:status] is "99" the return can no longer be changed
 client.update_return(obt_number, order.merge(take_date: Date.new(2024, 12, 18)))
 client.delete_return(obt_number)
 ```
 
-`update_return` 不補預設值，請像上面這樣先查再改，傳入完整的訂單。
+`update_return` fills in no defaults, so pass the whole order: find it first and merge your changes, as above.
 
-### 查貨態
+### Track deliveries
 
 ```ruby
 client.waybill_statuses(["904781120412"])[:obts].each do |obt|
-  obt[:state] # => :in_delivery、:delivered、:returned、:exception，代碼表沒有的為 nil
+  obt[:state] # => :in_delivery, :delivered, :returned or :exception; nil for a status missing from the spec
 end
 ```
 
-還沒有貨態時 `obts` 是空陣列。`state` 依照規格附錄一，其中「拒收」和「地址不明」屬於 `:in_delivery`，要分辨請看 `status_id`。
+`obts` is empty when there is no status yet. `state` follows appendix 1 of the spec, which counts refused (拒收) and address unknown (地址不明) as `:in_delivery`. Check `status_id` to tell them apart.
 
-一次最多 10 筆。速達限制每天 3,000 次、同時 3 個查詢、同一單號 2 小時一次，gem 不會代為排程。
+One call takes up to 10 numbers. T-Cat allows 3,000 lookups a day, 3 at a time, and one per number every 2 hours. The gem does not schedule around these limits.
 
-## 錯誤處理
+## Errors
 
-所有例外都繼承 `Ezcat::Error`。
+These all inherit from `Ezcat::Error`.
 
-| 例外 | 意思 | 可以重送嗎 |
+| Error | Meaning | Safe to resend? |
 |---|---|---|
-| `ApiError` | 黑貓明確回覆失敗，有 `code`（如 `"E068"`）、`srv_tran_id`、`http_status` | 修正後可以 |
-| `ConnectionError` | 沒連上，請求沒有送出 | 可以 |
-| `UnknownOutcomeError` | 已送出但結果不明，**單可能已經開了** | 先到契客專區確認 |
-| `ConfigurationError` | 設定不完整 | 修正後可以 |
+| `ApiError` | T-Cat reported a failure. Has `code` (such as `"E068"`), `srv_tran_id` and `http_status` | After fixing the cause |
+| `ConnectionError` | Could not connect; the request was not sent | Yes |
+| `UnknownOutcomeError` | Sent, but the outcome is unknown. **The waybill may already exist** | Check the customer portal first |
+| `ConfigurationError` | The configuration is incomplete | After fixing it |
 
-gem 不會自動重試，原因見 [ADR 0001](https://github.com/7a6163/ezcat/blob/main/docs/adr/0001-no-automatic-retry.md)。放進 Sidekiq 這類會自動重試的背景工作時，請務必攔下 `UnknownOutcomeError`。
+The gem never retries on its own ([ADR 0001](docs/adr/0001-no-automatic-retry.md), in Chinese, explains why). In a background job that retries on failure, such as Sidekiq, be sure to rescue `UnknownOutcomeError`.
 
-`ApiError` 的訊息是黑貓的原文，可能含有地址。
+`ApiError` messages are T-Cat's own text and can contain an address.
 
-## 尚未實測
+## Not tested against the live API yet
 
-查郵號和失敗訊息的格式已在測試環境確認。以下需要有效的契客帳號，目前只依照規格書實作：
+Post number lookups and the format of failure messages were checked against the sandbox. The following need a valid customer account and so far only follow the spec:
 
-- 開單、下載、呼叫黑貓、逆物流、貨態查詢的成功回應
-- 一批訂單有一筆錯誤時，是整批失敗還是部分成立
-- 同一個 `order_id` 重複送出時會不會被擋
+- Successful responses for creating and downloading waybills, pickups, returns and tracking
+- Whether one bad order fails the whole batch or only itself
+- Whether sending the same `order_id` twice is rejected
 
-## 開發
+## Development
 
 ```bash
 bundle install
-bundle exec rake # 測試與 RuboCop
+bundle exec rake # specs and RuboCop
 ```
