@@ -1,5 +1,17 @@
 # frozen_string_literal: true
 
+# mutant 會在同一個行程裡反覆跑測試，覆蓋率報告會互相覆蓋，所以跳過
+unless defined?(Mutant)
+  require "simplecov"
+  require "simplecov-cobertura"
+
+  SimpleCov.start do
+    enable_coverage :branch
+    skip "/spec/"
+    formatter SimpleCov::Formatter::CoberturaFormatter
+  end
+end
+
 require "ezcat"
 require "webmock/rspec"
 

@@ -2,6 +2,8 @@
 
 [English](README.md) | 繁體中文
 
+[![codecov](https://codecov.io/gh/7a6163/ezcat/graph/badge.svg)](https://codecov.io/gh/7a6163/ezcat)
+
 黑貓宅急便（統一速達）契約客戶「印單 API 平台」的 Ruby client，依規格書 v2.1.2 實作全部 12 支服務，執行時不依賴其他 gem。
 
 > 非官方專案，與統一速達股份有限公司無關，也不是用來操作統一速達的 ezcat 印單軟體。

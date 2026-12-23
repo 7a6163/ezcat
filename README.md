@@ -2,6 +2,8 @@
 
 English | [繁體中文](README.zh-TW.md)
 
+[![codecov](https://codecov.io/gh/7a6163/ezcat/graph/badge.svg)](https://codecov.io/gh/7a6163/ezcat)
+
 Ruby client for the waybill API (印單 API 平台) that T-Cat (黑貓宅急便, run by 統一速達) offers its contract customers. It covers all 12 services in spec v2.1.2 and has no runtime dependencies.
 
 > Unofficial. Not affiliated with President Transnet Corp. (統一速達), and not a tool for driving its ezcat desktop software.
