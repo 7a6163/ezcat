@@ -67,8 +67,13 @@ RSpec.describe Ezcat::Client do
     end
 
     it "FileNo 放在 Orders 裡也找得到" do
-      reply("PrintOBT", { "Orders" => [{ "OBTNumber" => "1", "FileNo" => "F2" }] })
+      reply("PrintOBT", { "Orders" => [{ "OBTNumber" => "1", "FileNo" => "F2" }, { "OBTNumber" => "2" }] })
       expect(client.create_home_waybills([home_order], layout: :thermal)[:file_no]).to eq("F2")
+    end
+
+    it "回覆成功但沒有 Data 時不出錯" do
+      reply("PrintOBT")
+      expect(client.create_home_waybills([home_order], layout: :thermal)).to eq(srv_tran_id: "TN1", message: "執行成功", file_no: nil)
     end
 
     it "同一個版型在宅配與撿貨明細送出不同代碼" do
@@ -106,7 +111,8 @@ RSpec.describe Ezcat::Client do
 
     it "不認得的 symbol 在本地就報錯，原始代碼則放行" do
       expect { client.create_home_waybills([home_order.merge(thermosphere: :freezing)], layout: :a4_2up) }
-        .to raise_error(ArgumentError, /thermosphere.*:freezing/)
+        .to raise_error(ArgumentError, "thermosphere 不支援 :freezing，可用：[:ambient, :refrigerated, :frozen] 或原始代碼字串")
+      expect { client.create_store_waybills([], layout: :a4_2up) }.to raise_error(ArgumentError, /\Alayout 不支援 :a4_2up/)
 
       reply("PrintOBT", created)
       client.create_home_waybills([home_order.merge(thermosphere: "0003")], layout: "03")
@@ -129,9 +135,27 @@ RSpec.describe Ezcat::Client do
       }
     end
 
+    it "沒有 Content-Type 時仍視為檔案" do
+      stub_request(:post, url("DownloadOBT")).to_return(body: "%PDF")
+      expect(client.download_waybills("F1")).to eq("%PDF")
+    end
+
     it "不把 200 的 HTML 頁面當成檔案" do
-      stub_request(:post, url("DownloadOBT")).to_return(body: "<html>維護中</html>", headers: { "Content-Type" => "text/html" })
+      stub_request(:post, url("DownloadOBT")).to_return(body: "<html>維護中</html>", headers: { "Content-Type" => "text/HTML" })
       expect { client.download_waybills("F1") }.to raise_error(Ezcat::UnknownOutcomeError)
+    end
+
+    it "不把失敗狀態碼的內容當成檔案" do
+      stub_request(:post, url("DownloadOBT")).to_return(status: 500, body: "x", headers: { "Content-Type" => "application/octet-stream" })
+      expect { client.download_waybills("F1") }.to raise_error(Ezcat::UnknownOutcomeError)
+    end
+
+    it "200 卻回 JSON 時依內容判斷" do
+      reply("DownloadOBT", is_ok: "N", message: "執行失敗 -> E071-查無託運單列印主檔資料。")
+      expect { client.download_waybills("F1") }.to raise_error(Ezcat::ApiError) { |e| expect(e.code).to eq("E071") }
+
+      reply("DownloadOBT")
+      expect { client.download_waybills("F1") }.to raise_error(Ezcat::UnknownOutcomeError, "DownloadOBT 回覆成功但沒有檔案")
     end
   end
 
@@ -139,19 +163,27 @@ RSpec.describe Ezcat::Client do
     it "分出可配送、不可配送、查無郵號" do
       reply("ParsingAddress", { "Addresses" => [{ "Search" => "a", "PostNumber" => "12334L" },
                                                 { "Search" => "b", "PostNumber" => "X" },
-                                                { "Search" => "c", "PostNumber" => "" }] })
+                                                { "Search" => "c", "PostNumber" => "" }, { "Search" => "d" }] })
 
-      expect(client.post_numbers(%w[a b c])[:addresses]).to eq(
+      expect(client.post_numbers(%w[a b c d])[:addresses]).to eq(
         [{ search: "a", post_number: "12334L", status: :ok },
          { search: "b", post_number: nil, status: :undeliverable },
-         { search: "c", post_number: nil, status: :not_found }]
+         { search: "c", post_number: nil, status: :not_found },
+         { search: "d", post_number: nil, status: :not_found }]
       )
-      expect(sent("ParsingAddress")).to include("PostType" => "03", "Addresses" => %w[a b c].map { |search| { "Search" => search } })
+      expect(sent("ParsingAddress")).to include("PostType" => "03", "Addresses" => %w[a b c d].map { |search| { "Search" => search } })
     end
 
     it "單筆查無郵號時結果與多筆一致" do
       reply("ParsingAddress", is_ok: "N", message: "執行失敗 -> E068-【a】查無郵號。")
-      expect(client.post_numbers(["a"])[:addresses]).to eq([{ search: "a", post_number: nil, status: :not_found }])
+      expect(client.post_numbers(["a"])).to eq(
+        srv_tran_id: "TN1", message: "執行失敗 -> E068-【a】查無郵號。", addresses: [{ search: "a", post_number: nil, status: :not_found }]
+      )
+    end
+
+    it "多筆查詢回 E068 時不猜是哪一筆，照樣拋出" do
+      reply("ParsingAddress", is_ok: "N", message: "執行失敗 -> E068-【a】查無郵號。")
+      expect { client.post_numbers(%w[a b]) }.to raise_error(Ezcat::ApiError)
     end
 
     it "醫藥郵號同樣回傳六碼" do
@@ -174,9 +206,11 @@ RSpec.describe Ezcat::Client do
   describe "#waybill_statuses" do
     it "附上貨態分類，代碼表沒有的為 nil" do
       history = [{ "StatusId" => "301", "CreateDateTime" => "20241206120440" }, { "StatusId" => "100", "CreateDateTime" => "" }]
-      reply("OBTStatus", { "OBTs" => [{ "OBTNumber" => "904781120412", "StatusId" => "301", "StatusList" => history }] })
+      reply("OBTStatus", { "OBTs" => [{ "OBTNumber" => "904781120412", "StatusId" => "301", "StatusList" => history },
+                                      { "OBTNumber" => "904781120434" }] })
 
-      obt = client.waybill_statuses(["904781120412"])[:obts].first
+      obt, bare = client.waybill_statuses(["904781120412"])[:obts]
+      expect(bare).to eq(obt_number: "904781120434", state: nil)
       expect(obt[:state]).to eq(:delivered)
       expect(obt[:status_list]).to eq(
         [{ status_id: "301", create_date_time: Time.new(2024, 12, 6, 12, 4, 40, "+08:00"), state: :delivered },
@@ -186,8 +220,10 @@ RSpec.describe Ezcat::Client do
     end
 
     it "查無貨態時回空陣列" do
-      reply("OBTStatus", is_ok: "N", message: "執行失敗 -> 貨態查詢，失敗。 原因：無貨態明細資訊!")
-      expect(client.waybill_statuses(["1"])).to include(obts: [], srv_tran_id: "TN1")
+      ["執行失敗 -> 貨態查詢，失敗。 原因：無貨態明細資訊!", "執行失敗 -> E077-查無貨態。"].each do |message|
+        reply("OBTStatus", is_ok: "N", message:)
+        expect(client.waybill_statuses(["1"])).to eq(srv_tran_id: "TN1", message:, obts: [])
+      end
     end
 
     it "其他貨態查詢失敗照樣拋出" do
@@ -223,6 +259,11 @@ RSpec.describe Ezcat::Client do
       expect { client.request_pickup({ "memo" => "x" }) }.to raise_error(ArgumentError, /"memo"/)
     end
 
+    it "錯誤訊息列出打錯的和可用的欄位" do
+      expect { Ezcat::Fields.check({ x: 1, "y" => 2, memo: "" }, %i[memo amount]) }
+        .to raise_error(ArgumentError, '不認得的欄位 :x、"y"，可用：:amount、:memo')
+    end
+
     it "訂單編號在撿貨明細屬於明細資料，不屬於託運單" do
       expect { client.create_picking_waybills([picking_order.merge(order_id: "A")], layout: :a4_2up) }
         .to raise_error(ArgumentError, /:order_id/)
@@ -244,6 +285,19 @@ RSpec.describe Ezcat::Client do
       end
     end
 
+    it "接受 String 的子類別當原始代碼，例如 Rails 的 SafeBuffer" do
+      expect(Ezcat::Codec.encode(Class.new(String).new("0009"), :thermosphere)).to eq("0009")
+    end
+
+    it "回應中不認得的值保留原樣" do
+      expect(Ezcat::Codec.decode({ "Thermosphere" => "0009", "IsFreight" => "?", "TakeDate" => "無", "Count" => 1, "Memo" => nil }))
+        .to eq(thermosphere: "0009", is_freight: "?", take_date: "無", count: 1, memo: nil)
+    end
+
+    it "長得像日期的訂單編號仍是字串" do
+      expect(Ezcat::Codec.decode({ "OrderId" => "20241202" })).to eq(order_id: "20241202")
+    end
+
     it "貨態依附錄一分類，拒收和地址不明屬於配送中" do
       expect(described_class::STATES.values_at("213", "215", "302", "183")).to eq(%i[in_delivery in_delivery returned exception])
     end
@@ -260,6 +314,7 @@ RSpec.describe Ezcat::Client do
       reply("ReserveEdit")
       order = client.find_return("905071144492")[:order]
       expect(order).to include(thermosphere: :frozen, spec: 150, take_date: Date.new(2024, 12, 17), is_freight: true)
+      expect(sent("ReserveQuery")).to include("OBTNumber" => "905071144492")
 
       client.update_return("905071144492", order.merge(take_date: Date.new(2024, 12, 18)))
       expect(sent("ReserveEdit")).to include(
@@ -288,14 +343,17 @@ RSpec.describe Ezcat::Client do
   describe "傳輸失敗" do
     it "連不上時拋 ConnectionError" do
       allow_any_instance_of(Net::HTTP).to receive(:start).and_raise(Errno::ECONNREFUSED)
-      expect { client.find_return("1") }.to raise_error(Ezcat::ConnectionError)
+      expect { client.find_return("1") }.to raise_error(
+        Ezcat::ConnectionError, "無法連線到 egs.suda.com.tw:8443（Errno::ECONNREFUSED: Connection refused）"
+      )
     end
 
     it "送出後逾時或斷線拋 UnknownOutcomeError，且只送一次" do
       [Net::ReadTimeout, EOFError, Errno::ECONNRESET].each do |error|
         WebMock.reset!
         stub_request(:post, url("PrintOBT")).to_raise(error)
-        expect { client.create_home_waybills([home_order], layout: :a4_2up) }.to raise_error(Ezcat::UnknownOutcomeError)
+        expect { client.create_home_waybills([home_order], layout: :a4_2up) }
+          .to raise_error(Ezcat::UnknownOutcomeError, "已送出但沒有收到完整回應，請求可能已經生效（#{error}）")
         expect(a_request(:post, url("PrintOBT"))).to have_been_made.once
       end
     end
@@ -308,17 +366,46 @@ RSpec.describe Ezcat::Client do
       }
     end
 
-    it "5xx 視為結果不明，4xx 視為明確拒絕" do
-      stub_request(:post, url("Call")).to_return({ status: 502 }, { status: 403 })
-      expect { client.request_pickup({}) }.to raise_error(Ezcat::UnknownOutcomeError)
-      expect { client.request_pickup({}) }.to raise_error(Ezcat::ApiError) { |e| expect(e.http_status).to eq(403) }
+    it "無法解讀的回應，3xx 和 4xx 視為明確拒絕，其他視為結果不明" do
+      [300, 499].each do |status|
+        stub_request(:post, url("Call")).to_return(status:)
+        expect { client.request_pickup({}) }.to raise_error(Ezcat::ApiError, "HTTP #{status}") { |e| expect(e.http_status).to eq(status) }
+      end
+      [299, 500].each do |status|
+        stub_request(:post, url("Call")).to_return(status:)
+        expect { client.request_pickup({}) }.to raise_error(Ezcat::UnknownOutcomeError, "HTTP #{status}，回應無法解讀，請求可能已經生效")
+      end
     end
+
+    it "回應是 JSON 但不是規格的格式時視為結果不明" do
+      ["[1]", "{}", "null"].each do |body|
+        stub_request(:post, url("Call")).to_return(body:)
+        expect { client.request_pickup({}) }.to raise_error(Ezcat::UnknownOutcomeError)
+      end
+    end
+
+    it "回應沒有內容時視為結果不明" do
+      allow_any_instance_of(Net::HTTP).to receive(:request).and_return(instance_double(Net::HTTPResponse, code: "204", body: nil))
+      expect { client.request_pickup({}) }.to raise_error(Ezcat::UnknownOutcomeError)
+    end
+
+    it "失敗回應缺少訊息時仍拋 ApiError" do
+      stub_request(:post, url("Call")).to_return(body: '{"IsOK":"N"}')
+      expect { client.request_pickup({}) }.to raise_error(Ezcat::ApiError, "") { |e|
+        expect(e).to have_attributes(code: nil, srv_tran_id: nil, http_status: 200)
+      }
+    end
+  end
+
+  it "ApiError 只給訊息也能拋出，方便使用者在測試裡模擬" do
+    expect { raise Ezcat::ApiError, "x" }.to raise_error(Ezcat::ApiError, "x") { |e| expect(e.http_status).to be_nil }
   end
 
   describe "設定" do
     it "沒指定環境、缺授權碼或非 https 時拒絕送出" do
       expect { described_class.new(environment: nil).find_return("1") }.to raise_error(Ezcat::ConfigurationError, /environment/)
-      expect { described_class.new(environment: "staging").find_return("1") }.to raise_error(Ezcat::ConfigurationError, /environment/)
+      expect { described_class.new(environment: "staging").find_return("1") }
+        .to raise_error(Ezcat::ConfigurationError, 'environment 須為 [:sandbox, :production] 之一（目前 "staging"）')
       expect { described_class.new(customer_token: nil).find_return("1") }.to raise_error(Ezcat::ConfigurationError, /customer_token/)
       expect { described_class.new(base_url: "http://example.com").find_return("1") }.to raise_error(Ezcat::ConfigurationError, /https/)
     end
@@ -343,8 +430,13 @@ RSpec.describe Ezcat::Client do
       expect(http.read_timeout).to eq(200)
     end
 
+    it "環境可以用字串指定" do
+      expect(Ezcat::Configuration.new.tap { |c| c.environment = "production" }.base_url).to eq("https://api.suda.com.tw/api/Egs")
+    end
+
     it "inspect 不含授權碼" do
       expect(client.inspect).not_to include("abcd1234")
+      expect(Ezcat.configuration.inspect).to eq('#<Ezcat::Configuration customer_id="1234567801" environment=:sandbox>')
     end
   end
 end

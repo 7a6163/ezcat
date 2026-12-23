@@ -56,7 +56,7 @@ module Ezcat
     # 規格寫可用 01～03，但測試環境只接受 01，所以在這裡取後六碼。
     def medical_post_numbers(addresses)
       result = find_post_numbers("ParsingMedicalLocation", addresses, "01")
-      result[:addresses].each { |address| address[:post_number] = address[:post_number]&.delete("-")&.slice(-6..) }
+      result.fetch(:addresses).each { |address| address[:post_number] = address.fetch(:post_number)&.delete("-")&.slice(-6..) }
       result
     end
 
@@ -82,7 +82,7 @@ module Ezcat
       payload = { file_no: }
       payload[:orders] = obt_numbers.map { |obt_number| { obt_number: } } if obt_numbers
       response = post("DownloadOBT", payload)
-      return response.body if response.is_a?(Net::HTTPOK) && !response["Content-Type"].to_s.match?(/json|html/i)
+      return response.body if response.code == "200" && !response["Content-Type"].to_s.match?(/json|html/i)
 
       parse(response)
       raise UnknownOutcomeError, "DownloadOBT 回覆成功但沒有檔案"
@@ -111,7 +111,7 @@ module Ezcat
 
     def waybill_statuses(obt_numbers)
       result = call("OBTStatus", obt_numbers:)
-      result[:obts].flat_map { |obt| [obt, *obt[:status_list]] }.each { |status| status[:state] = STATES[status[:status_id]] }
+      result.fetch(:obts).flat_map { |obt| [obt, *obt[:status_list]] }.each { |status| status[:state] = STATES[status[:status_id]] }
       result
     rescue ApiError => e
       raise unless e.message.match?(/無貨態明細資訊|查無貨態/)
@@ -139,9 +139,10 @@ module Ezcat
     # 查無郵號：多筆時回成功加空字串，單筆時卻回失敗，這裡統一成 :not_found。
     def find_post_numbers(service, addresses, post_type)
       result = call(service, post_type:, addresses: addresses.map { |search| { search: } })
-      result[:addresses].each do |address|
-        address[:status] = { "X" => :undeliverable, "" => :not_found }.fetch(address[:post_number].to_s, :ok)
-        address[:post_number] = nil unless address[:status] == :ok
+      result.fetch(:addresses).each do |address|
+        post_number = address[:post_number].to_s
+        status = { "X" => :undeliverable, "" => :not_found }.fetch(post_number, :ok)
+        address.merge!(status:, post_number: (post_number if status == :ok))
       end
       result
     rescue ApiError => e
@@ -156,21 +157,21 @@ module Ezcat
     end
 
     def parse(response)
-      status = response.code.to_i
+      status = Integer(response.code)
       body = parse_json(response.body)
-      unless body.is_a?(Hash) && body.key?("IsOK")
+      unless body&.key?("IsOK")
         raise ApiError.new("HTTP #{status}", http_status: status) if status.between?(300, 499)
 
         raise UnknownOutcomeError, "HTTP #{status}，回應無法解讀，請求可能已經生效"
       end
-      raise api_error(body, status) unless body["IsOK"] == "Y"
+      raise api_error(body, status) unless body.fetch("IsOK") == "Y"
 
-      { srv_tran_id: body["SrvTranId"], message: body["Message"], **Codec.decode(body["Data"] || {}) }
+      { srv_tran_id: body["SrvTranId"], message: body["Message"] }.merge(Codec.decode(body["Data"] || {}))
     end
 
     # 不往外拋 ParserError：它的訊息會夾帶回應內容（個資）。
     def parse_json(text)
-      JSON.parse(text.to_s)
+      Hash.try_convert(JSON.parse(text.to_s))
     rescue JSON::ParserError
       nil
     end
@@ -195,7 +196,7 @@ module Ezcat
     rescue *NETWORK_ERRORS => e
       raise UnknownOutcomeError, "已送出但沒有收到完整回應，請求可能已經生效（#{e.class}）"
     ensure
-      http.finish if http&.started?
+      http&.finish
     end
 
     def connect(uri)
@@ -204,7 +205,7 @@ module Ezcat
       http.open_timeout = http.read_timeout = http.write_timeout = @configuration.timeout
       http.start
     rescue *NETWORK_ERRORS => e
-      raise ConnectionError, "無法連線到 #{uri.host}:#{uri.port}（#{e.class}: #{e.message}）"
+      raise ConnectionError, "無法連線到 #{uri.host}:#{uri.port}（#{e.class}: #{e}）"
     end
   end
 end

@@ -18,7 +18,7 @@ module Ezcat
 
     def base_url
       url = @base_url || BASE_URLS[environment&.to_sym]
-      raise ConfigurationError, "environment 須為 #{BASE_URLS.keys.inspect} 之一（目前 #{environment.inspect}）" unless url
+      raise ConfigurationError, "environment 須為 #{BASE_URLS.keys} 之一（目前 #{environment.inspect}）" unless url
       raise ConfigurationError, "base_url 須為 https" unless url.start_with?("https://")
 
       url

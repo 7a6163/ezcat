@@ -24,7 +24,7 @@ module Ezcat
       when Array then value.map { |item| encode(item) }
       when true, false then FLAGS.key(value)
       when Date then value.strftime("%Y%m%d")
-      else CODES.key?(key) ? code(key, CODES[key], value) : value
+      else CODES.key?(key) ? code(key, CODES.fetch(key), value) : value
       end
     end
 
@@ -41,11 +41,11 @@ module Ezcat
     def code(name, table, value)
       return value if value.is_a?(String)
 
-      table.fetch(value) { raise ArgumentError, "#{name} 不支援 #{value.inspect}，可用：#{table.keys.inspect} 或原始代碼字串" }
+      table.fetch(value) { raise ArgumentError, "#{name} 不支援 #{value.inspect}，可用：#{table.keys} 或原始代碼字串" }
     end
 
     def decode_string(value, key)
-      return CODES[key].key(value) || value if CODES.key?(key)
+      return CODES.fetch(key).key(value) || value if CODES.key?(key)
 
       case key
       when /\Ais_/ then FLAGS.fetch(value, value)
