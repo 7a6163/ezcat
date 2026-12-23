@@ -1,0 +1,14 @@
+/.bundle/
+/coverage/
+/pkg/
+/tmp/
+/Gemfile.lock
+*.gem
+.DS_Store
+
+# 授權碼
+.env
+.env.*
+
+# 統一速達提供給契約客戶的規格書，不公開散布
+*.pdf
