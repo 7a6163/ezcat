@@ -1,5 +1,7 @@
 # ezcat
 
+English | [繁體中文](README.zh-TW.md)
+
 Ruby client for the waybill API (印單 API 平台) that T-Cat (黑貓宅急便, run by 統一速達) offers its contract customers. It covers all 12 services in spec v2.1.2 and has no runtime dependencies.
 
 > Unofficial. Not affiliated with President Transnet Corp. (統一速達), and not a tool for driving its ezcat desktop software.
@@ -123,7 +125,7 @@ These all inherit from `Ezcat::Error`.
 | `UnknownOutcomeError` | Sent, but the outcome is unknown. **The waybill may already exist** | Check the customer portal first |
 | `ConfigurationError` | The configuration is incomplete | After fixing it |
 
-The gem never retries on its own ([ADR 0001](docs/adr/0001-no-automatic-retry.md) explains why). In a background job that retries on failure, such as Sidekiq, be sure to rescue `UnknownOutcomeError`.
+The gem never retries on its own ([ADR 0001](docs/adr/0001-no-automatic-retry.md), in Chinese, explains why). In a background job that retries on failure, such as Sidekiq, be sure to rescue `UnknownOutcomeError`.
 
 `ApiError` messages are T-Cat's own text and can contain an address.
 

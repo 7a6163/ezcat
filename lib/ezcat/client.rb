@@ -6,10 +6,10 @@ require "net/http"
 module Ezcat
   class Client
     HOME_LAYOUTS = { a4_2up: "01", a4_3up: "02", thermal: "03" }.freeze
-    PICKING_LAYOUTS = { a4_3up: "01", a4_2up: "02" }.freeze # per the spec: the reverse of HOME_LAYOUTS
+    PICKING_LAYOUTS = { a4_3up: "01", a4_2up: "02" }.freeze # 規格如此：代碼與宅配相反
     STORE_LAYOUTS = { a4_3up: "01", thermal: "02" }.freeze
 
-    # T-Cat assigns the waybill number. The only print type the spec currently allows.
+    # 由速達配號，是規格目前唯一允許的列印類別。
     PRINT_TYPE = "01"
 
     PHONES = { recipient_tel: "", recipient_mobile: "", sender_tel: "", sender_mobile: "" }.freeze
@@ -17,13 +17,12 @@ module Ezcat
       obt_number: "", **PHONES, is_freight: false, is_collection: false, collection_amount: 0,
       is_swipe: false, is_mobile_pay: false, is_declare: false, declare_amount: 0, memo: ""
     }.freeze
-    # Store pickup requires a recipient mobile number, so it is not filled in.
+    # 到店必須有收件人手機，所以不補。
     STORE_DEFAULTS = {
       obt_number: "", **PHONES.except(:recipient_mobile), is_collection: false, collection_amount: 0, memo: ""
     }.freeze
     RETURN_DEFAULTS = { obt_number: "", **PHONES, is_freight: false, memo: "" }.freeze
-    # Quantities are not filled in: each address gets one call a day, and a forgotten
-    # quantity sent as 0 would waste it.
+    # 不補件數：每個收貨點一天只能呼叫一次，漏填變成 0 件會浪費掉。
     PICKUP_DEFAULTS = {
       customer_name: "", contact_tel_area: "", contact_tel_number: "", contact_tel_ext: "", contact_mobile: "",
       is_contact: false, is_trolley: false, memo: ""
@@ -31,7 +30,7 @@ module Ezcat
     COLUMNS = { column01: "", column02: "", column03: "", column04: "" }.freeze
     ROWS = { row01: "", row02: "", row03: "", row04: "" }.freeze
 
-    # Appendix 1 of the spec, which counts refused (215) and address unknown (213) as in delivery.
+    # 規格附錄一的「狀態定義」，包含把拒收(215)、地址不明(213)列為配送中。
     STATES = {
       in_delivery: %w[111 151 152 153 154 155 159 168 202 204 205 208 209 211 212 213 214 215 216 308 420],
       delivered: %w[301],
@@ -44,7 +43,7 @@ module Ezcat
       Net::ProtocolError, Net::HTTPBadResponse, Net::HTTPHeaderSyntaxError, Zlib::Error
     ].freeze
 
-    # Accepts any Configuration setting; the rest come from Ezcat.configure.
+    # 可覆寫 Configuration 的任何設定，沒給的沿用 Ezcat.configure。
     def initialize(**overrides)
       @configuration = Ezcat.configuration.dup
       overrides.each { |name, value| @configuration.public_send(:"#{name}=", value) }
@@ -54,7 +53,7 @@ module Ezcat
       find_post_numbers("ParsingAddress", addresses, post_type)
     end
 
-    # The spec allows post types 01-03 but the sandbox only accepts 01, so take the last six characters here.
+    # 規格寫可用 01～03，但測試環境只接受 01，所以在這裡取後六碼。
     def medical_post_numbers(addresses)
       result = find_post_numbers("ParsingMedicalLocation", addresses, "01")
       result[:addresses].each { |address| address[:post_number] = address[:post_number]&.delete("-")&.slice(-6..) }
@@ -78,7 +77,7 @@ module Ezcat
       create_waybills("PrintOBTByB2S", orders, STORE_LAYOUTS, layout)
     end
 
-    # Returns the file content as a binary string. A file_no expires 24 hours after creation.
+    # 回傳檔案內容（二進位字串）。檔案編號在開單後 24 小時失效。
     def download_waybills(file_no, obt_numbers: nil)
       payload = { file_no: }
       payload[:orders] = obt_numbers.map { |obt_number| { obt_number: } } if obt_numbers
@@ -86,7 +85,7 @@ module Ezcat
       return response.body if response.is_a?(Net::HTTPOK) && !response["Content-Type"].to_s.match?(/json|html/i)
 
       parse(response)
-      raise UnknownOutcomeError, "DownloadOBT reported success but returned no file"
+      raise UnknownOutcomeError, "DownloadOBT 回覆成功但沒有檔案"
     end
 
     def request_pickup(pickup)
@@ -97,8 +96,7 @@ module Ezcat
       call("ReserveAdd", print_type: PRINT_TYPE, order: RETURN_DEFAULTS.merge(Fields.check(order, Fields::RETURN)))
     end
 
-    # No defaults here: they would blank out an omitted phone or memo. Pass the full order,
-    # for example the one from find_return with your changes merged in.
+    # 不補預設值，否則漏填的電話或備註會被清空。可傳入 find_return 的 order 改完的結果。
     def update_return(obt_number, order)
       call("ReserveEdit", obt_number:, order: Fields.check(order.except(:obt_number, :status), Fields::RETURN_EDIT))
     end
@@ -125,7 +123,7 @@ module Ezcat
 
     def create_waybills(service, orders, layouts, layout)
       result = call(service, print_type: PRINT_TYPE, print_obt_type: Codec.code(:layout, layouts, layout), orders:)
-      # The spec lists FileNo under Orders in its tables but shows it under Data in its examples.
+      # 規格表格把 FileNo 列在 Orders 裡，範例卻在 Data 下。
       result[:file_no] ||= result.dig(:orders, 0, :file_no)
       result
     end
@@ -138,8 +136,7 @@ module Ezcat
       )
     end
 
-    # For an address with no post number, a multi-address lookup succeeds with an empty string
-    # while a single-address lookup fails. Both become :not_found.
+    # 查無郵號：多筆時回成功加空字串，單筆時卻回失敗，這裡統一成 :not_found。
     def find_post_numbers(service, addresses, post_type)
       result = call(service, post_type:, addresses: addresses.map { |search| { search: } })
       result[:addresses].each do |address|
@@ -164,14 +161,14 @@ module Ezcat
       unless body.is_a?(Hash) && body.key?("IsOK")
         raise ApiError.new("HTTP #{status}", http_status: status) if status.between?(300, 499)
 
-        raise UnknownOutcomeError, "HTTP #{status}: unreadable response; the request may have taken effect"
+        raise UnknownOutcomeError, "HTTP #{status}，回應無法解讀，請求可能已經生效"
       end
       raise api_error(body, status) unless body["IsOK"] == "Y"
 
       { srv_tran_id: body["SrvTranId"], message: body["Message"], **Codec.decode(body["Data"] || {}) }
     end
 
-    # Never let ParserError out: its message quotes the response body, which holds personal data.
+    # 不往外拋 ParserError：它的訊息會夾帶回應內容（個資）。
     def parse_json(text)
       JSON.parse(text.to_s)
     rescue JSON::ParserError
@@ -191,12 +188,12 @@ module Ezcat
       transmit(uri, request)
     end
 
-    # Connecting and sending are separate steps, to tell "never sent" from "outcome unknown".
+    # 連線和送出分開處理，才分得出請求「確定沒送出」還是「結果不明」。
     def transmit(uri, request)
       http = connect(uri)
       http.request(request)
     rescue *NETWORK_ERRORS => e
-      raise UnknownOutcomeError, "sent, but no complete response arrived; the request may have taken effect (#{e.class})"
+      raise UnknownOutcomeError, "已送出但沒有收到完整回應，請求可能已經生效（#{e.class}）"
     ensure
       http.finish if http&.started?
     end
@@ -207,7 +204,7 @@ module Ezcat
       http.open_timeout = http.read_timeout = http.write_timeout = @configuration.timeout
       http.start
     rescue *NETWORK_ERRORS => e
-      raise ConnectionError, "could not connect to #{uri.host}:#{uri.port} (#{e.class}: #{e.message})"
+      raise ConnectionError, "無法連線到 #{uri.host}:#{uri.port}（#{e.class}: #{e.message}）"
     end
   end
 end

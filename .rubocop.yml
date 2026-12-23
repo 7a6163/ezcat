@@ -12,6 +12,10 @@ Style/StringLiteralsInInterpolation:
 Style/Documentation:
   Enabled: false
 
+# 中文註解與字串需要全形標點
+Style/AsciiComments:
+  Enabled: false
+
 Layout/LineLength:
   Max: 140
 

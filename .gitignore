@@ -6,9 +6,9 @@
 *.gem
 .DS_Store
 
-# credentials
+# 授權碼
 .env
 .env.*
 
-# the API spec is given to contract customers; do not redistribute it
+# 統一速達提供給契約客戶的規格書，不公開散布
 *.pdf

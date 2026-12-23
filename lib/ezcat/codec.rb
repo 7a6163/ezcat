@@ -4,7 +4,7 @@ require "date"
 require "time"
 
 module Ezcat
-  # Converts between Ruby values and the wire format in the spec, both ways.
+  # Ruby 值與規格電文之間的雙向轉換。
   module Codec
     CODES = {
       thermosphere: { ambient: "0001", refrigerated: "0002", frozen: "0003" },
@@ -37,11 +37,11 @@ module Ezcat
       end
     end
 
-    # Strings are taken as raw codes and passed through.
+    # 字串視為原始代碼，直接放行。
     def code(name, table, value)
       return value if value.is_a?(String)
 
-      table.fetch(value) { raise ArgumentError, "unknown #{name} #{value.inspect}; use one of #{table.keys.inspect} or a raw code string" }
+      table.fetch(value) { raise ArgumentError, "#{name} 不支援 #{value.inspect}，可用：#{table.keys.inspect} 或原始代碼字串" }
     end
 
     def decode_string(value, key)
@@ -53,7 +53,7 @@ module Ezcat
       when /_date\z/ then Date.strptime(value, "%Y%m%d")
       else value
       end
-    rescue ArgumentError # includes Date::Error; keep the raw value when the format is unexpected
+    rescue ArgumentError # 含 Date::Error：格式不如預期就保留原值
       value
     end
 
