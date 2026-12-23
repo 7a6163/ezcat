@@ -9,7 +9,7 @@
 ## 安裝
 
 ```ruby
-gem "ezcat", github: "7a6163/ezcat" # 尚未發佈到 RubyGems
+gem "ezcat"
 ```
 
 需要 Ruby 3.3 以上，以及契客代號和授權碼（在[契約客戶專區](https://www.takkyubin.com.tw/YMTContract/aspx/Login.aspx)的登入頁點「取得印單 API 授權碼」）。
