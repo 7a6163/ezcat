@@ -1,62 +1,61 @@
 # ezcat
 
-黑貓宅急便（統一速達）契約客戶透過「印單 API 平台」開立託運單、安排收貨與追蹤包裹時使用的語言。
+The language that T-Cat (黑貓宅急便, run by 統一速達) contract customers use when they create waybills, arrange pickups and track parcels through the waybill API (印單 API 平台).
 
 ## Language
 
-### 單據
+### Documents
 
-**託運單 (Waybill)**：
-速達承運一件包裹的憑據，成立後由速達配給一個託運單號。「列印託運單」實際上就是開單。
-_Avoid_: 標籤、面單、label、shipment
+**Waybill (託運單)**:
+The document under which T-Cat carries one parcel. T-Cat assigns it a number when it is created. What the spec calls "printing" a waybill actually creates it.
+_Avoid_: label, shipment
 
-**託運單號 (OBT Number)**：
-速達配給託運單的 12 碼號碼，也是查詢貨態的唯一依據。
-_Avoid_: 物流編號、追蹤碼、tracking number
+**OBT Number (託運單號)**:
+The 12-digit number T-Cat assigns to a waybill, and the only key for looking up its status.
+_Avoid_: tracking number, shipment number
 
-**訂單 (Order)**：
-契客自己系統裡的訂單，以契客給的訂單編號 (Order ID) 識別。一張撿貨明細託運單可以包含多筆訂單。
-_Avoid_: 用「訂單」指託運單
+**Order (訂單)**:
+An order in the customer's own system, identified by the customer's order ID. One picking waybill can cover several orders.
+_Avoid_: using "order" to mean a waybill
 
-**檔案編號 (File No)**：
-一次開單所產生的託運單檔案的識別碼，開單後 24 小時失效。
+**File No (檔案編號)**:
+Identifies the waybill file produced by one creation request. It expires 24 hours after creation.
 
-**版型 (Layout)**：
-託運單檔案的列印樣式，例如 A4 二模、A4 三模、熱轉印。
-_Avoid_: 用「列印類別」指版型（列印類別指的是由誰配號）
+**Layout (版型)**:
+The print format of a waybill file, such as A4 two-up, A4 three-up or thermal.
+_Avoid_: print type (列印類別), which means who assigns the waybill number
 
-### 開單方式
+### Kinds of waybill
 
-**宅配 (Home)**：
-送到收件人地址，或送到營業所由收件人領取。
+**Home (宅配)**:
+Delivered to the recipient's address, or to a T-Cat depot for the recipient to collect.
 
-**撿貨明細 (Picking)**：
-附有商品明細的宅配託運單。
+**Picking (撿貨明細)**:
+A home waybill printed with a list of the items inside.
 
-**快速到店 (Store)**：
-送到超商門市取件，規格書簡稱 B2S。
-_Avoid_: 店配、超取
+**Store (快速到店)**:
+Delivered to a convenience store for collection. The spec abbreviates it as B2S.
 
-**逆物流 (Return)**：
-速達依取件日期到寄件人處收貨、送回契客的託運單，由司機帶單，寄件人不用列印。
-_Avoid_: 退貨（貨態中的「退貨」是指送不到而退回）
+**Return (逆物流)**:
+A waybill for a parcel that T-Cat collects from the sender on a chosen date and brings back to the customer. The driver brings the printed waybill.
+_Avoid_: 退貨, which as a delivery status means a parcel sent back because it could not be delivered
 
-### 角色與作業
+### Roles and operations
 
-**契客 (Customer)**：
-與統一速達簽約的寄件公司，以契客代號識別，不是收件的消費者。
-_Avoid_: 客戶、會員
+**Customer (契客)**:
+The company that ships under a contract with T-Cat, identified by its customer ID. Not the consumer who receives the parcel.
+_Avoid_: client, member
 
-**呼叫黑貓 (Pickup)**：
-請司機當日到收貨點收取已貼好託運單的包裹，每個收貨點一天限一次。
-_Avoid_: 派車、預約取件
+**Pickup (呼叫黑貓)**:
+A request for a driver to collect parcels that already carry waybills, on the same day. Each address gets one a day.
+_Avoid_: dispatch, scheduled pickup
 
-**黑貓郵號 (Post Number)**：
-速達自己的配送區碼，不是中華郵政的郵遞區號。開單用的是六碼形式，例如 `12334L`。
-_Avoid_: 郵遞區號、zip code
+**Post Number (黑貓郵號)**:
+T-Cat's own delivery area code, unrelated to the national postal code. Waybills use its six-character form, such as `12334L`.
+_Avoid_: postal code, zip code
 
-**溫層 (Thermosphere)**：
-包裹的配送溫度：常溫、冷藏、冷凍。
+**Thermosphere (溫層)**:
+The temperature a parcel is carried at: ambient, refrigerated or frozen.
 
-**貨態 (Status)**：
-速達對託運單目前配送情形的紀錄，每個貨態歸在配送中、配送完了、退貨、異常之一。
+**Status (貨態)**:
+T-Cat's record of where a waybill is in its delivery. Each status is in delivery, delivered, returned or an exception.

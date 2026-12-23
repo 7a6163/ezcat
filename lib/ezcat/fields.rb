@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 module Ezcat
-  # 規格書各電文的欄位。打錯的欄位黑貓不一定會退件，補上的預設值還會讓它看起來正常。
+  # The fields each request accepts, per the spec. T-Cat may not reject a misspelled field,
+  # and the defaults filled in for the real one would hide the mistake.
   module Fields
     PARTIES = %i[
       recipient_name recipient_tel recipient_mobile sender_name sender_tel sender_mobile sender_zip_code sender_address
@@ -36,7 +37,7 @@ module Ezcat
       unknown = given.keys - allowed
       return given if unknown.empty?
 
-      raise ArgumentError, "不認得的欄位 #{unknown.map(&:inspect).join("、")}，可用：#{allowed.sort.map(&:inspect).join("、")}"
+      raise ArgumentError, "unknown field #{unknown.map(&:inspect).join(", ")}; allowed: #{allowed.sort.map(&:inspect).join(", ")}"
     end
   end
 end

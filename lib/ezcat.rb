@@ -6,13 +6,15 @@ module Ezcat
   class Error < StandardError; end
   class ConfigurationError < Error; end
 
-  # 沒連上黑貓，請求確定沒送出，可以安全重送。
+  # Never connected, so the request was not sent. Safe to resend.
   class ConnectionError < Error; end
 
-  # 請求已送出但結果不明，單可能已經開了，不可直接重送（見 docs/adr/0001）。
+  # The request was sent but the outcome is unknown: the waybill may already exist.
+  # Do not blindly resend (see docs/adr/0001).
   class UnknownOutcomeError < Error; end
 
-  # 黑貓明確回覆失敗。不附回應內容：錯誤回報服務會連同例外收走裡面的個資。
+  # T-Cat explicitly reported a failure. The response body is left out on purpose:
+  # error reporters collect exception state, and the body holds personal data.
   class ApiError < Error
     attr_reader :code, :srv_tran_id, :http_status
 

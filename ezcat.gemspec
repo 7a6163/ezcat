@@ -9,8 +9,9 @@ Gem::Specification.new do |spec|
   spec.email = ["579103+7a6163@users.noreply.github.com"]
 
   spec.summary = "Unofficial Ruby client for the T-Cat (黑貓宅急便) contract-customer waybill API."
-  spec.description = "黑貓宅急便（統一速達）契客「印單 API 平台」的非官方 Ruby client：查郵號、開立與下載託運單、" \
-                     "呼叫黑貓、逆物流、查貨態。與統一速達的 ezcat 印單軟體無關。"
+  spec.description = "Look up post numbers, create and download waybills, request pickups, manage returns and " \
+                     "track deliveries through T-Cat's 印單 API 平台. Not affiliated with President Transnet " \
+                     "Corp. (統一速達) or its ezcat desktop software."
   spec.homepage = "https://github.com/7a6163/ezcat"
   spec.license = "MIT"
   spec.required_ruby_version = ">= 3.3.0"

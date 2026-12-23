@@ -1,9 +1,9 @@
 # Changelog
 
-格式依照 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)，版本依照 [Semantic Versioning](https://semver.org/spec/v2.0.0.html)。
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
 ### Added
 
-- 支援印單 API 平台規格書 v2.1.2 的全部 12 支服務。
+- All 12 services in v2.1.2 of the T-Cat waybill API (印單 API 平台) spec.
