@@ -1,0 +1,76 @@
+name: Release
+
+# Triggered by pushing a version tag:
+#   bump lib/ezcat/version.rb and CHANGELOG.md, merge to main, then
+#   git tag v0.1.0 && git push origin v0.1.0
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  rubygems:
+    name: RubyGems and GitHub Release
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the GitHub Release
+      id-token: write # OIDC, for RubyGems trusted publishing
+    env:
+      # Every gem installed here runs with the permissions above, so leave out
+      # the ones that publishing does not need.
+      BUNDLE_WITHOUT: development:test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: "3.4"
+      - name: Check that the tag matches the version
+        run: test "v$(ruby -Ilib -rezcat/version -e 'print Ezcat::VERSION')" = "$GITHUB_REF_NAME"
+      # Not bundler-cache, which could restore gems that a CI run installed.
+      - run: bundle install
+      # Runs `bundle exec rake release`: builds into pkg/, then pushes to rubygems.org over OIDC.
+      # The tag already exists at this point, so bundler's tag step is a no-op.
+      - uses: rubygems/release-gem@2654a0fe0dc39725c07fe84d7fe863a084f2424e # v1.5.0
+        with:
+          # The RubyGems account (z4c) that will own the gem. Required for the first release.
+          owner: "98290"
+          # Its poller can fail after the gem is already published, which would skip the steps below.
+          await-release: "false"
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" pkg/*.gem --generate-notes
+
+  # Its own job, so it can be rerun: RubyGems rejects a version that is already published.
+  github-packages:
+    name: GitHub Packages
+    needs: rubygems
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: "3.4"
+      # GitHub Packages wants the token as a Bearer credential under its own key,
+      # which GEM_HOST_API_KEY alone does not produce.
+      - env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$HOME/.gem"
+          install -m 0600 /dev/null "$HOME/.gem/credentials"
+          printf -- '---\n:github: Bearer %s\n' "$GITHUB_TOKEN" > "$HOME/.gem/credentials"
+          gem build ezcat.gemspec
+          gem push --key github --host "https://rubygems.pkg.github.com/${GITHUB_REPOSITORY_OWNER}" ezcat-*.gem

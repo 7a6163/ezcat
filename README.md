@@ -9,7 +9,7 @@ Ruby client for the waybill API (印單 API 平台) that T-Cat (黑貓宅急便,
 ## Installation
 
 ```ruby
-gem "ezcat", github: "7a6163/ezcat" # not on RubyGems yet
+gem "ezcat"
 ```
 
 You need Ruby 3.3 or later, a customer ID (契客代號) and a token (授權碼). To get the token, follow the 「取得印單 API 授權碼」 link on the [contract customer login page](https://www.takkyubin.com.tw/YMTContract/aspx/Login.aspx).

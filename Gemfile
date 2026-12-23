@@ -4,8 +4,12 @@ source "https://rubygems.org"
 
 gemspec
 
-gem "mutant-rspec", "~> 0.17", require: false
 gem "rake", "~> 13.0"
-gem "rspec", "~> 3.13"
-gem "rubocop", "~> 1.65"
-gem "webmock", "~> 5.1"
+
+# The release job skips this group, so these gems never run with publishing permissions.
+group :development, :test do
+  gem "mutant-rspec", "~> 0.17", require: false
+  gem "rspec", "~> 3.13"
+  gem "rubocop", "~> 1.65"
+  gem "webmock", "~> 5.1"
+end
